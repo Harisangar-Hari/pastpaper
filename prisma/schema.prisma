@@ -1,0 +1,250 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  TEACHER
+}
+
+enum Difficulty {
+  EASY
+  MEDIUM
+  HARD
+}
+
+model User {
+  id              String           @id @default(cuid())
+  name            String
+  email           String           @unique
+  passwordHash    String
+  role            Role             @default(TEACHER)
+  createdAt       DateTime         @default(now())
+  papers          Paper[]
+  questions       Question[]
+  generatedPapers GeneratedPaper[]
+}
+
+model Subject {
+  id              String           @id @default(cuid())
+  nameEn          String
+  nameTa          String?
+  code            String           @unique
+  topics          Topic[]
+  papers          Paper[]
+  generatedPapers GeneratedPaper[]
+}
+
+model Topic {
+  id            String        @id @default(cuid())
+  subjectId     String
+  subject       Subject       @relation(fields: [subjectId], references: [id])
+  nameEn        String
+  nameTa        String?
+  parentTopicId String?
+  parent        Topic?        @relation("TopicTree", fields: [parentTopicId], references: [id])
+  children      Topic[]       @relation("TopicTree")
+  questions     QuestionTopic[]
+
+  @@index([subjectId])
+  @@index([parentTopicId])
+}
+
+model QuestionType {
+  id        String     @id @default(cuid())
+  name      String     @unique
+  isMcq     Boolean    @default(false)
+  createdBy String?
+  questions Question[]
+}
+
+model Paper {
+  id         String     @id @default(cuid())
+  subjectId  String
+  subject    Subject    @relation(fields: [subjectId], references: [id])
+  year       Int
+  term       String
+  paperName  String
+  modelType  String?
+  language   String?
+  createdBy  String
+  creator    User       @relation(fields: [createdBy], references: [id])
+  createdAt  DateTime   @default(now())
+  questions  Question[]
+
+  @@index([subjectId, year, term])
+}
+
+model Question {
+  id                      String                   @id @default(cuid())
+  paperId                 String
+  paper                   Paper                    @relation(fields: [paperId], references: [id])
+  questionNo              String
+  questionTypeId          String
+  questionType            QuestionType             @relation(fields: [questionTypeId], references: [id])
+  difficulty              Difficulty               @default(MEDIUM)
+  marks                   Int
+  createdBy               String
+  creator                 User                     @relation(fields: [createdBy], references: [id])
+  createdAt               DateTime                 @default(now())
+  updatedAt               DateTime                 @updatedAt
+  deletedAt               DateTime?
+  translations            QuestionTranslation[]
+  mcqOptions              McqOption[]
+  structuredParts         StructuredPart[]
+  topics                  QuestionTopic[]
+  tags                    QuestionTag[]
+  images                  QuestionImage[]
+  generatedPaperQuestions GeneratedPaperQuestion[]
+
+  @@index([paperId])
+  @@index([questionTypeId])
+  @@index([difficulty])
+  @@index([deletedAt])
+}
+
+model QuestionTranslation {
+  id           String   @id @default(cuid())
+  questionId   String
+  question     Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  language     String
+  questionText String
+  explanation  String?
+
+  @@unique([questionId, language])
+  @@index([questionId, language])
+}
+
+model McqOption {
+  id           String                @id @default(cuid())
+  questionId   String
+  question     Question              @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  label        String
+  isCorrect    Boolean               @default(false)
+  order        Int
+  translations McqOptionTranslation[]
+}
+
+model McqOptionTranslation {
+  id          String    @id @default(cuid())
+  mcqOptionId String
+  mcqOption   McqOption @relation(fields: [mcqOptionId], references: [id], onDelete: Cascade)
+  language    String
+  optionText  String
+
+  @@unique([mcqOptionId, language])
+}
+
+model StructuredPart {
+  id           String                     @id @default(cuid())
+  questionId   String
+  question     Question                   @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  partLabel    String
+  marks        Int
+  order        Int
+  translations StructuredPartTranslation[]
+  answers      StructuredPartAnswer[]
+}
+
+model StructuredPartTranslation {
+  id               String         @id @default(cuid())
+  structuredPartId String
+  structuredPart   StructuredPart @relation(fields: [structuredPartId], references: [id], onDelete: Cascade)
+  language         String
+  partText         String
+
+  @@unique([structuredPartId, language])
+}
+
+model StructuredPartAnswer {
+  id               String         @id @default(cuid())
+  structuredPartId String
+  structuredPart   StructuredPart @relation(fields: [structuredPartId], references: [id], onDelete: Cascade)
+  language         String
+  answerText       String
+  marks            Int?
+
+  @@unique([structuredPartId, language])
+}
+
+model QuestionTopic {
+  questionId String
+  topicId    String
+  question   Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  topic      Topic    @relation(fields: [topicId], references: [id], onDelete: Cascade)
+
+  @@id([questionId, topicId])
+}
+
+model QuestionTag {
+  questionId String
+  tag        String
+  question   Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@id([questionId, tag])
+  @@index([tag])
+}
+
+model QuestionImage {
+  id         String   @id @default(cuid())
+  questionId String
+  question   Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  imageUrl   String
+  caption    String?
+  language   String?
+  order      Int      @default(0)
+}
+
+model GeneratedPaper {
+  id              String                    @id @default(cuid())
+  title           String
+  subjectId       String
+  subject         Subject                   @relation(fields: [subjectId], references: [id])
+  createdBy       String
+  creator         User                      @relation(fields: [createdBy], references: [id])
+  createdAt       DateTime                  @default(now())
+  totalMarks      Int                       @default(0)
+  durationMinutes Int?
+  instructionsEn  String?
+  instructionsTa  String?
+  language        String                    @default("both")
+  numberingMode   String                    @default("auto")
+  sections        GeneratedPaperSection[]
+  questions       GeneratedPaperQuestion[]
+
+  @@index([subjectId])
+  @@index([createdBy])
+}
+
+model GeneratedPaperSection {
+  id               String                   @id @default(cuid())
+  generatedPaperId String
+  generatedPaper   GeneratedPaper           @relation(fields: [generatedPaperId], references: [id], onDelete: Cascade)
+  title            String
+  order            Int
+  questions        GeneratedPaperQuestion[]
+
+  @@index([generatedPaperId])
+}
+
+model GeneratedPaperQuestion {
+  id               String                @id @default(cuid())
+  generatedPaperId String
+  generatedPaper   GeneratedPaper        @relation(fields: [generatedPaperId], references: [id], onDelete: Cascade)
+  sectionId        String?
+  section          GeneratedPaperSection? @relation(fields: [sectionId], references: [id])
+  questionId       String
+  question         Question              @relation(fields: [questionId], references: [id])
+  orderNo          Int
+  marksOverride    Int?
+  snapshotJson     Json
+
+  @@index([generatedPaperId])
+  @@index([questionId])
+  @@index([sectionId])
+}
